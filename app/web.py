@@ -81,18 +81,21 @@ def create_app(data_dir: str | os.PathLike[str] | None = None) -> Flask:
         if cur is None:
             abort(404)
         pages_root = (cur / "output" / "pages").resolve()
-        html_path = (cur / "output" / "pages" / page_id).with_suffix(".html")
+        html_path = (cur / "output" / "pages" / page_id / "index.html")
         try:
             html_path.resolve().relative_to(pages_root)
         except ValueError:
-            abort(404)
-        if not html_path.is_file():
             abort(404)
         try:
             manifest = storage.load_manifest(cur)
         except (FileNotFoundError, json.JSONDecodeError):
             abort(404)
         info = next((p for p in manifest["pages"] if p["id"] == page_id), None)
+        if info is None or not info.get("available", True) or not html_path.is_file():
+            # 已删除页面 / 恢复时缺少源码的页面：返回 404 并说明原因，
+            # 站点内其他页面不受影响
+            reason = (info or {}).get("unavailable_reason") if info else None
+            abort(404, description=reason or "该页面已从手册中删除")
         title = info["title"] if info else page_id
         return render_template(
             "page.html",
@@ -174,7 +177,7 @@ def create_app(data_dir: str | os.PathLike[str] | None = None) -> Flask:
         )
 
     @app.errorhandler(404)
-    def not_found(_err):
-        return render_template("404.html"), 404
+    def not_found(err):
+        return render_template("404.html", reason=getattr(err, "description", None)), 404
 
     return app

@@ -27,6 +27,16 @@ PAGES = {
     "pages/guide/faq.md": (
         "# 常见问题\n\n## 构建失败会怎样？\n\n线上版本继续提供，不会被半成品覆盖。\n"
     ),
+    # 点号后缀与 setup.html/ 嵌套命名：旧扁平布局会让这些页面互相碰撞，
+    # 新版每页独占目录，两个链接各自打开对应正文
+    "pages/guide.v1.md": (
+        "# 指南 v1\n\nv1 版本的独立正文，与 guide.v2 互不影响。\n"
+    ),
+    "pages/guide.v2.md": (
+        "# 指南 v2\n\nv2 版本的独立正文，与 guide.v1 互不影响。\n"
+    ),
+    "pages/setup.md": "# 安装\n\n安装主页面。\n",
+    "pages/setup.html/notes.md": "# 安装备注\n\n与 setup.md 一同发布的备注页。\n",
 }
 
 

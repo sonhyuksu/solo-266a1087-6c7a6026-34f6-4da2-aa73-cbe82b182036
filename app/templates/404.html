@@ -2,5 +2,12 @@
 {% block title %}页面不存在 · 软件手册{% endblock %}
 {% block body %}
 <h1>404</h1>
-<p class="muted">页面不存在，或手册尚未发布。<a href="{{ url_for('index') }}">回到首页</a></p>
+<p class="muted">
+  {% if reason %}
+    {{ reason }}。
+  {% else %}
+    页面不存在，或手册尚未发布。
+  {% endif %}
+  <a href="{{ url_for('index') }}">回到首页</a>
+</p>
 {% endblock %}

@@ -32,6 +32,11 @@ body {
   background: #e0e7ff; color: #3730a3; font-size: 12px; font-weight: 600;
 }
 .badge.muted { background: #eef0f3; color: var(--muted); }
+.badge.warn { background: #fef3c7; color: var(--warn); }
+.unavailable { color: var(--muted); text-decoration: line-through; cursor: not-allowed; }
+.nav-list .unavailable {
+  display: block; padding: 6px 10px; font-size: 14px; color: var(--muted);
+}
 .card {
   background: var(--card); border: 1px solid var(--border);
   border-radius: 10px; padding: 18px 22px; margin: 18px 0;

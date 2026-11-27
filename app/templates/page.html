@@ -7,8 +7,12 @@
     <ul class="nav-list">
       {% for page in manifest.pages %}
         <li>
-          <a href="{{ url_for('view_page', page_id=page.id) }}"
-             class="{{ 'active' if page.id == page_id else '' }}">{{ page.title }}</a>
+          {% if page.available is sameas false %}
+            <span class="unavailable" title="{{ page.unavailable_reason or '页面不可用' }}">{{ page.title }}（不可用）</span>
+          {% else %}
+            <a href="{{ url_for('view_page', page_id=page.id) }}"
+               class="{{ 'active' if page.id == page_id else '' }}">{{ page.title }}</a>
+          {% endif %}
         </li>
       {% endfor %}
     </ul>

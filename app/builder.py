@@ -100,10 +100,16 @@ def page_id_of(path: Path, pages_root: Path) -> str:
 
 
 def output_path(output_root: Path, page_id: str) -> Path:
-    """输出路径，防越界（页面 id 来自受控快照，这里再兜一层底）。"""
-    target = (output_root / "pages" / page_id).with_suffix(".html").resolve()
+    """每页独占一个目录：<output>/pages/<id>/index.html。
+
+    旧实现用 with_suffix('.html') 扁平命名，会让 guide.v1 / guide.v2
+    指向同一个文件，setup.html/notes 还会和 setup 发生文件/目录冲突。
+    目录式布局下页面 id 只决定目录名，任何 id 都不会互相碰撞；
+    同时再做一次越界兜底。
+    """
+    target = (output_root / "pages" / page_id / "index.html").resolve()
     base = (output_root / "pages").resolve()
-    if base not in target.parents and target != base:
+    if base not in target.parents:
         raise BuildError(f"页面路径越界: {page_id}")
     return target
 
@@ -133,17 +139,23 @@ def _build(paths: Paths, conn: sqlite3.Connection, build_id: int) -> dict[str, A
     pages_root = src / "pages"
     fragments_root = src / "fragments"
     out = paths.output(build_id)
+    # 每个构建的 output 必须只包含本次页面：清空重写，杜绝上一轮残留文件
+    # 让“已删除页面”仍可被访问（目录式布局下残留为 <id>/index.html）
+    if out.exists():
+        shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
 
     row = storage.get_build(conn, build_id)
     baseline_id = row["baseline_id"]
     baseline_dir = paths.build_dir(baseline_id) if baseline_id else None
     baseline_manifest: dict[str, Any] = {}
+    baseline_layout = 0
     if baseline_dir is not None:
         try:
             baseline_manifest = storage.load_manifest(baseline_dir)
-        except (FileNotFoundError, json.JSONDecodeError):
-            baseline_dir = None  # 基准产物缺失时退化为全量重建
+            baseline_layout = int(baseline_manifest.get("format", 1))
+        except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError, OSError):
+            baseline_dir = None  # 基准产物缺失/损坏时退化为全量重建
     baseline_pages = {p["id"]: p for p in baseline_manifest.get("pages", [])}
 
     # 载入全部片段并检查嵌套
@@ -173,8 +185,12 @@ def _build(paths: Paths, conn: sqlite3.Connection, build_id: int) -> dict[str, A
             b"\x00".join(fragments[r].encode("utf-8") for r in refs)
         )
         base_info = baseline_pages.get(page_id)
+        # 只有新版布局（format 2）的基准 HTML 才允许复用：
+        # 旧扁平布局里 guide.v1/guide.v2 共用一个文件，复用会把错页一路带下去。
         unchanged = (
-            base_info is not None
+            baseline_layout >= storage.LAYOUT_VERSION
+            and base_info is not None
+            and base_info.get("available", True)
             and base_info.get("source_hash") == source_hash
             and base_info.get("fragment_hash") == fragment_hash
         )
@@ -182,12 +198,10 @@ def _build(paths: Paths, conn: sqlite3.Connection, build_id: int) -> dict[str, A
         target = output_path(out, page_id)
         target.parent.mkdir(parents=True, exist_ok=True)
         base_html = (
-            baseline_dir / "output" / "pages" / Path(page_id)
+            baseline_dir / "output" / "pages" / Path(page_id) / "index.html"
             if baseline_dir is not None
             else None
         )
-        if base_html is not None:
-            base_html = base_html.with_suffix(".html")
 
         if unchanged and base_html is not None and base_html.is_file():
             shutil.copyfile(base_html, target)
@@ -202,6 +216,7 @@ def _build(paths: Paths, conn: sqlite3.Connection, build_id: int) -> dict[str, A
             {
                 "id": page_id,
                 "title": extract_title(text, page_id),
+                "available": True,
                 "source_hash": source_hash,
                 "fragment_hash": fragment_hash,
                 "fragments": refs,
@@ -209,6 +224,7 @@ def _build(paths: Paths, conn: sqlite3.Connection, build_id: int) -> dict[str, A
         )
 
     manifest = {
+        "format": storage.LAYOUT_VERSION,
         "build_id": build_id,
         "baseline_id": baseline_id,
         "created_at": storage.now_iso(),

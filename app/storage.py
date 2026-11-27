@@ -30,6 +30,12 @@ from typing import Any
 # <!-- fragment: name.md --> ，文件名只允许单段，禁止路径分隔符
 FRAGMENT_RE = re.compile(r"<!--\s*fragment:\s*([^\s/>\\]+?\.md)\s*-->")
 
+# 产物布局版本：
+#   1（旧版）：output/pages/<id>.html —— with_suffix 会让 guide.v1/guide.v2
+#              指向同一个文件，setup.html/notes 还会与 setup 发生文件/目录冲突
+#   2（新版）：output/pages/<id>/index.html —— 每个页面独占目录，天然无碰撞
+LAYOUT_VERSION = 2
+
 
 class UploadError(Exception):
     """上传包不合法（缺文件、zip 损坏、非法路径等）。"""
@@ -61,6 +67,10 @@ class Paths:
 
     def manifest(self, build_id: int) -> Path:
         return self.build_dir(build_id) / "manifest.json"
+
+    def page_html(self, build_id: int, page_id: str) -> Path:
+        """新版（format 2）页面产物路径：每页独占一个目录。"""
+        return self.output(build_id) / "pages" / Path(page_id) / "index.html"
 
     def current_dir(self) -> Path | None:
         link = self.current_link
@@ -102,6 +112,11 @@ def init_db(paths: Paths) -> None:
             """
         )
         _sync_published_from_disk(conn, paths)
+    # 沿用原数据目录：从留存的 Markdown / 片段恢复旧构建产物，
+    # 纠正 with_suffix 碰撞造成的错页，保留原版号与页面链接。
+    from .recovery import upgrade_data_dir
+
+    upgrade_data_dir(paths)
 
 
 def _sync_published_from_disk(conn: sqlite3.Connection, paths: Paths) -> None:
